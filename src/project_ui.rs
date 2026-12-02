@@ -175,6 +175,7 @@ impl A4Studio {
         self.install_project_prepared(project,source,ctx,None,None,false);
     }
     fn install_project_prepared(&mut self,mut project:crate::project::Project,source:Vec<u8>,ctx:&egui::Context,art:Option<Artwork>,preview:Option<egui::ColorImage>,prepared:bool) {
+        self.shape_repeat=None;
         self.other_pages=std::mem::take(&mut project.other_pages);
         self.active_page=project.active_page;
         self.page_signatures=self.other_pages.iter().map(Self::stored_page_signature).collect();

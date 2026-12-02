@@ -99,3 +99,9 @@ Regression coverage includes independent Main/Back/design data, page navigation 
 ### Arrow-key movement
 
 Selected Design shapes and standalone Cutline paths support all four arrow keys, including mixed selections with images. Arrow uses the fine nudge setting (default 0.1 mm), Shift uses coarse (1 mm), Ctrl multiplies by 10, and Alt divides by 10; modifiers combine. Movement is independent of zoom, preserves styles and relative positions, stays within page/CCD bounds and creates one Undo entry per nudge. Text editors, open popups/modals and active drawing/transform gestures keep their keyboard input. Moving an image continues to move its linked image-local cutline.
+
+### Design / Cutline Copies and Fill Sheet
+
+Properties > Layout and Layout > Fill sheet now repeat selected Design shapes and standalone Cutline paths. Copies is the total number of selected sets, including the original. An array starts at the usable top-left margin; relative positions, path geometry, fill/stroke styles and Print/Cut flags remain unchanged. Column/row spacing controls the gap between set bounds. Stroke padding, margins, CCD inset and existing shape/point limits constrain Fill Sheet capacity. Images and unselected shapes are retained.
+
+Adjusting count or spacing for the same unchanged selected set replaces its generated copies rather than multiplying them again. Editing another shape or selecting another set starts a new repeat operation and preserves existing objects. Repeat editing state is local to the active page/session; the generated objects themselves are ordinary saved layers and survive project/recovery roundtrips and Print/Cut export. Each array change supports Undo/Redo, including spacing changes.

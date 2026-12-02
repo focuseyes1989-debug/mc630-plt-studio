@@ -164,6 +164,7 @@ egui::ComboBox::from_id_salt("settings-paper").selected_text(self.layout.paper_l
                     ui.horizontal(|ui|{ui.label("Paper height");ui.add(self.unit.distance(&mut self.layout.page_height).range(50.0..=2000.));});
 }
 3 => {
+if self.has_shape_repeat_selection(){self.shape_repeat_controls(ui);}else{
 let mut column_gap=self.layout.column_gap;
 let mut row_gap=self.layout.row_gap;
 egui::Grid::new("settings-layout").num_columns(2).show(ui,|ui| {
@@ -177,6 +178,7 @@ egui::Grid::new("settings-layout").num_columns(2).show(ui,|ui| {
                     ui.separator();
                     self.edit_margin_fields(ui);
                     ui.checkbox(&mut self.lock,"Lock proportions for resize");
+}
 }
 4 => {
 egui::ComboBox::from_id_salt("settings-shape").selected_text(self.cut_shape.label()).show_ui(ui,|ui| {

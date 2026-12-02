@@ -170,6 +170,7 @@ impl CanvasDrag {
     }
 }
 enum ObjectEdit {
+    RepeatedShapes(f64,f64,Vec<sheet::DesignShape>,Vec<Vec<mc630_plt_studio::Point>>),
     Nudge(std::collections::BTreeMap<usize,sheet::Placement>,Vec<sheet::DesignShape>,Vec<Vec<mc630_plt_studio::Point>>),
     Shaping(Vec<sheet::DesignShape>,Vec<Vec<mc630_plt_studio::Point>>),
     Designs(Vec<sheet::DesignShape>),
@@ -245,6 +246,7 @@ struct WebImageImport {
 }
 
 pub struct A4Studio {
+    shape_repeat:Option<crate::shape_repeat::Repeat>,
     other_pages: Vec<crate::project::Project>,
     page_signatures: Vec<u64>,
     page_histories: Vec<PageHistory>,
@@ -392,7 +394,7 @@ struct PageSizeEditor {
 impl Default for A4Studio {
     fn default() -> Self {
         #[allow(unused_mut)]
-        let mut app=Self{other_pages:Vec::new(),page_signatures:Vec::new(),page_histories:Vec::new(),active_page:0,pending_page:None,delete_page_open:false,delete_page_after_switch:false,vector_trace:None,web_import:None,io_job:None,io_after_save:None,io_workspace_result:None,io_workspace_waiting:false,io_close_requested:false,back_paths_cache:None,back:Default::default(),show_back:false,print_back:false,print_range_mode:0,print_range:String::new(),workspace_enabled:false,workspace_action:None,tab_closed:false,close_canceled:false,reopen_last_project:false,startup_pending:true,startup_project:None,recent_projects:Default::default(),recent_gallery:Default::default(),autosave:Default::default(),autosave_enabled:true,autosave_seconds:15,saved_signature:0,source_digest:0,pending_action:None,close_approved:false,unit:Unit::Inches,show_settings:false,show_properties:false,show_navigator:true,navigator_view:None,palette_geometry:None,section_palettes:Default::default(),show_margin_guides:true,nudge_fine:0.1,nudge_coarse:1.,preview_cache:None,outline_cache:Default::default(),capacity_cache:None,art:None,texture:None,source:vec![],name:"No image selected".into(),layout:Layout{offset_x:-7.,offset_y:-7.,..Layout::default()},remove_white:false,cut_shape:sheet::CutShape::AlphaOutline,background_tolerance:20,print_without_background:true,threshold:245,status:"Choose a transparent PNG. Repeat it on A4 and export matching PRINT.html + CUT.plt.".into(),show_cut:true,show_manual_marks:false,overflow_warning_seen:false,overflow_warning_open:false,crop_edit:None,cut_draft:None,cut_corner_radius:0.,drawing_mode:0,design_fill:egui::Color32::from_rgb(0,103,192),design_fill_enabled:true,design_stroke:egui::Color32::BLACK,design_stroke_width:0.3,selected_design:None,shape_selection:vec![],shape_group_drag:None,shape_angle:0.,design_drag:None,design_preview:Default::default(),svg_previews:Default::default(),pick_cut_shapes:false,selected_cut_shape:None,cut_shape_drag:None,show_print_dialog:false,zoom:1.,canvas_pan:egui::Vec2::ZERO,camera:Default::default(),rulers:true,guide_drag:None,selected_guide:None,snap_guides:true,grid:false,show_guide:false,show_new:false,page_size_editor:None,new_preset:0,new_width:210.,new_height:297.,new_margins:[15.;4],new_margins_linked:true,margins_linked:false,new_landscape:false,contour_color:egui::Color32::RED,selected:None,selection:Default::default(),marquee:None,selection_anchor:None,drag:None,duplicate_step:None,undo:vec![],redo:vec![],ratio:1.,lock:true,last_print:None,project_path:None,preview_mark_origin:true,ccd_trial:false,ccd_profile:sheet::CcdTrial::default(),#[cfg(windows)] print_panel:crate::native_print::PrintPanel::default()};
+        let mut app=Self{shape_repeat:None,other_pages:Vec::new(),page_signatures:Vec::new(),page_histories:Vec::new(),active_page:0,pending_page:None,delete_page_open:false,delete_page_after_switch:false,vector_trace:None,web_import:None,io_job:None,io_after_save:None,io_workspace_result:None,io_workspace_waiting:false,io_close_requested:false,back_paths_cache:None,back:Default::default(),show_back:false,print_back:false,print_range_mode:0,print_range:String::new(),workspace_enabled:false,workspace_action:None,tab_closed:false,close_canceled:false,reopen_last_project:false,startup_pending:true,startup_project:None,recent_projects:Default::default(),recent_gallery:Default::default(),autosave:Default::default(),autosave_enabled:true,autosave_seconds:15,saved_signature:0,source_digest:0,pending_action:None,close_approved:false,unit:Unit::Inches,show_settings:false,show_properties:false,show_navigator:true,navigator_view:None,palette_geometry:None,section_palettes:Default::default(),show_margin_guides:true,nudge_fine:0.1,nudge_coarse:1.,preview_cache:None,outline_cache:Default::default(),capacity_cache:None,art:None,texture:None,source:vec![],name:"No image selected".into(),layout:Layout{offset_x:-7.,offset_y:-7.,..Layout::default()},remove_white:false,cut_shape:sheet::CutShape::AlphaOutline,background_tolerance:20,print_without_background:true,threshold:245,status:"Choose a transparent PNG. Repeat it on A4 and export matching PRINT.html + CUT.plt.".into(),show_cut:true,show_manual_marks:false,overflow_warning_seen:false,overflow_warning_open:false,crop_edit:None,cut_draft:None,cut_corner_radius:0.,drawing_mode:0,design_fill:egui::Color32::from_rgb(0,103,192),design_fill_enabled:true,design_stroke:egui::Color32::BLACK,design_stroke_width:0.3,selected_design:None,shape_selection:vec![],shape_group_drag:None,shape_angle:0.,design_drag:None,design_preview:Default::default(),svg_previews:Default::default(),pick_cut_shapes:false,selected_cut_shape:None,cut_shape_drag:None,show_print_dialog:false,zoom:1.,canvas_pan:egui::Vec2::ZERO,camera:Default::default(),rulers:true,guide_drag:None,selected_guide:None,snap_guides:true,grid:false,show_guide:false,show_new:false,page_size_editor:None,new_preset:0,new_width:210.,new_height:297.,new_margins:[15.;4],new_margins_linked:true,margins_linked:false,new_landscape:false,contour_color:egui::Color32::RED,selected:None,selection:Default::default(),marquee:None,selection_anchor:None,drag:None,duplicate_step:None,undo:vec![],redo:vec![],ratio:1.,lock:true,last_print:None,project_path:None,preview_mark_origin:true,ccd_trial:false,ccd_profile:sheet::CcdTrial::default(),#[cfg(windows)] print_panel:crate::native_print::PrintPanel::default()};
         #[cfg(not(test))]
         if let Ok(p) = Preferences::load() {
             app.apply_preferences(p);
@@ -1287,6 +1289,7 @@ impl A4Studio {
             self.show_new = false;
         }
         if create {
+            self.shape_repeat=None;
             self.other_pages.clear();self.page_signatures.clear();self.page_histories.clear();self.active_page=0;
             self.svg_previews.clear();
             self.back = Default::default();
@@ -1456,6 +1459,11 @@ impl A4Studio {
     fn swap_object_edit(&mut self, edit: ObjectEdit, ctx: &egui::Context) -> ObjectEdit {
         self.drag = None;self.design_drag=None;self.shape_group_drag=None;self.shape_selection.clear();
         match edit {
+            ObjectEdit::RepeatedShapes(column,row,designs,cuts)=>{
+                self.preview_cache=None;self.back_paths_cache=None;self.design_preview=Default::default();
+                ObjectEdit::RepeatedShapes(std::mem::replace(&mut self.layout.column_gap,column),std::mem::replace(&mut self.layout.row_gap,row),
+                    std::mem::replace(&mut self.layout.design_shapes,designs),std::mem::replace(&mut self.layout.manual_cut_paths,cuts))
+            }
             ObjectEdit::Nudge(positions,designs,cuts)=>{
                 self.preview_cache=None;self.back_paths_cache=None;
                 ObjectEdit::Nudge(std::mem::replace(&mut self.layout.custom,positions),
@@ -3369,25 +3377,26 @@ impl A4Studio {
                     ui.separator();
                     if ui
                         .add_enabled(
-                            self.layout.image_tiles.is_empty(),
+                            self.has_shape_repeat_selection() || self.layout.image_tiles.is_empty(),
                             egui::Button::new("Reflow all copies to grid"),
                         )
                         .clicked()
                     {
-                        self.reflow();
+                        if self.has_shape_repeat_selection() {
+                            if self.sync_shape_repeat().is_ok(){let count=self.shape_repeat.as_ref().unwrap().count;self.apply_shape_copies(count,None);}
+                        }else{self.reflow();}
                         ui.close_menu();
                     }
 
                     if ui
                         .add_enabled(
-                            self.layout.image_tiles.is_empty(),
+                            self.has_shape_repeat_selection() || self.layout.image_tiles.is_empty(),
                             egui::Button::new("Fill sheet to capacity"),
                         )
                         .clicked()
                     {
-                        if let Ok(capacity) = self.layout.available_capacity() {
-                            self.layout.count = capacity;
-                        }
+                        if self.has_shape_repeat_selection(){self.fill_shape_sheet();}
+                        else if let Ok(capacity) = self.layout.available_capacity() {self.apply_copy_count(capacity,ctx);}
                         ui.close_menu();
                     }
                     if ui.button("Page properties").clicked() {
@@ -5350,6 +5359,7 @@ include!("settings_ui.rs");
 
 include!("project_ui.rs");
 include!("pages_ui.rs");
+include!("shape_repeat_ui.rs");
 #[cfg(test)]
 #[path="nudge_tests.rs"]
 mod nudge_tests;
@@ -6212,6 +6222,7 @@ impl A4Studio {
     }
 
     fn repeat_dialog_content(&mut self, ui: &mut egui::Ui) {
+        if self.has_shape_repeat_selection() {self.shape_repeat_controls(ui);return;}
         ui.add_space(4.);
         let selected = self.selected.and_then(|index| {
             let items = self.layout.editor_items().ok()?;

@@ -32,6 +32,7 @@ mod design_preview;
 mod design_transform;
 mod vector_trace_ui;
 mod shape_ops;
+mod shape_repeat;
 mod update_install;
 mod updater;
 mod workspace_session;
