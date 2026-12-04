@@ -292,6 +292,8 @@ impl Gallery {
             rect.min + egui::vec2(10., 172.)
         };
         let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let text_width=if list {rect.width()-90.}else{(rect.width()-20.).max(1.)};
+        if !crate::shaped_text::paint_at(ui,&painter,&name,text_pos,ui.visuals().text_color(),text_width) {
         let mut job = egui::text::LayoutJob::simple(
             name.into_owned(),
             egui::FontId::proportional(13.),
@@ -302,6 +304,7 @@ impl Gallery {
         job.wrap.break_anywhere = true;
         let galley = painter.layout_job(job);
         painter.galley(text_pos, galley, ui.visuals().text_color());
+        }
         let card = self.cards.get(path);
         let detail = if card.is_some_and(|c| c.error.is_some()) {
             "Preview unavailable".into()
@@ -325,7 +328,7 @@ impl Gallery {
         let close = ui.put(close_rect, egui::Button::new("×").frame(false))
             .on_hover_text("Remove from Recent");
         remove |= close.clicked();
-        (response.on_hover_text(path.display().to_string()).clicked() && !remove, remove)
+        (response.on_hover_ui(|ui|{crate::shaped_text::label(ui,&path.display().to_string(),ui.visuals().text_color());}).clicked() && !remove, remove)
     }
 }
 

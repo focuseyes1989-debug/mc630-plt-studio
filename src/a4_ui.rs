@@ -6143,7 +6143,7 @@ impl A4Studio {
             }
         });
 
-        ui.add(egui::Label::new(egui::RichText::new(&self.name).small().weak()).truncate())
+        crate::shaped_text::label(ui,&self.name,ui.visuals().weak_text_color())
             .on_hover_text(&self.name);
 
         if ui.add_enabled(self.art.is_some(),egui::Button::new("Vector Trace…")).clicked() {self.open_vector_trace(ctx);}

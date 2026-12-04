@@ -60,9 +60,10 @@ pub fn apply(ctx: &egui::Context) {
     // egui's bundled fonts remain fallbacks on other platforms.
     let mut fonts = egui::FontDefinitions::default();
     #[cfg(windows)]
-    if let Some(data) = [r"C:\Windows\Fonts\segoeui.ttf"]
-        .iter()
-        .find_map(|path| std::fs::read(path).ok())
+    let font_dir = std::env::var_os("WINDIR").map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows")).join("Fonts");
+    #[cfg(windows)]
+    if let Ok(data) = std::fs::read(font_dir.join("segoeui.ttf"))
     {
         fonts
             .font_data
@@ -73,12 +74,19 @@ pub fn apply(ctx: &egui::Context) {
             .or_default()
             .insert(0, "windows-ui".into());
     }
+    // egui does not automatically use the Windows font fallback chain. Segoe
+    // UI lacks Myanmar glyphs, so filenames need an explicit script fallback.
+    #[cfg(windows)]
+    if let Ok(data) = std::fs::read(font_dir.join("mmrtext.ttf")) {
+        fonts.font_data.insert("windows-myanmar".into(),egui::FontData::from_owned(data).into());
+        for family in [egui::FontFamily::Proportional,egui::FontFamily::Monospace] {
+            fonts.families.entry(family).or_default().push("windows-myanmar".into());
+        }
+    }
     let icon_family = egui::FontFamily::Name("windows-icons".into());
     let mut native_icons = false;
     #[cfg(windows)]
     {
-        let font_dir = std::env::var_os("WINDIR").map(std::path::PathBuf::from)
-            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows")).join("Fonts");
         if let Some(data) = ["SegoeIcons.ttf", "segmdl2.ttf"].iter()
             .find_map(|name| std::fs::read(font_dir.join(name)).ok())
         {
@@ -790,4 +798,29 @@ pub fn dialog_header(ui: &mut egui::Ui, title: &str, closable: bool) -> bool {
 
 pub fn primary_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
     ui.add_sized([84.,28.],egui::Button::new(egui::RichText::new(label).color(egui::Color32::WHITE)).fill(ACCENT))
+}
+
+#[cfg(all(test,windows))]
+mod myanmar_font_tests {
+    use super::*;
+    #[test]
+    fn myanmar_project_names_have_real_glyphs_in_both_ui_font_families() {
+        let dir=std::env::var_os("WINDIR").map(std::path::PathBuf::from)
+            .unwrap_or_else(||std::path::PathBuf::from(r"C:\Windows")).join("Fonts");
+        if !dir.join("mmrtext.ttf").is_file(){return;} // Optional on stripped-down Windows runners.
+        let ctx=egui::Context::default();apply(&ctx);
+        let _=ctx.run(Default::default(),|ctx|{
+            ctx.fonts(|fonts|{
+                for family in [egui::FontFamily::Proportional,egui::FontFamily::Monospace] {
+                    let id=egui::FontId::new(13.,family);
+                    let text="မြန်မာစာ စမ်းသပ်ချက် ၁၂၃၄၅၆၇၈၉၀.mc630";
+                    for c in text.chars().filter(|c|!c.is_whitespace()) {
+                        assert!(fonts.has_glyph(&id,c),"Missing Myanmar filename glyph: U+{:04X}",c as u32);
+                    }
+                    let galley=fonts.layout_no_wrap(text.into(),id,egui::Color32::BLACK);
+                    assert!(galley.size().x.is_finite() && galley.size().x>0.);
+                }
+            });
+        });
+    }
 }

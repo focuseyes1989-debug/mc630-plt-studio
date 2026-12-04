@@ -27,6 +27,7 @@ mod pen_cursor;
 mod recovery;
 mod ruler;
 mod ui_theme;
+mod shaped_text;
 mod color_dialog;
 mod design_preview;
 mod design_transform;
@@ -634,12 +635,12 @@ impl Studio {
                                 let tab = egui::Frame::NONE.fill(fill).inner_margin(egui::Margin::symmetric(4, 1)).show(ui, |ui| {
                                   ui.horizontal(|ui| {
                                     ui.spacing_mut().item_spacing.x = 2.;
+                                    let button=shaped_text::button(ui,&label,false,egui::Sense::click_and_drag());
                                     let response = ui.add_enabled(
                                         !busy,
-                                        egui::Button::new(label)
-                                            .frame(false)
-                                            .sense(egui::Sense::click_and_drag()),
+                                        button,
                                     );
+                                    response.widget_info(||egui::WidgetInfo::labeled(egui::WidgetType::Button,!busy,&label));
                                     if response.drag_started_by(egui::PointerButton::Primary)
                                         && !busy
                                     {

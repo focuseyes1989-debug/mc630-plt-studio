@@ -111,8 +111,8 @@ impl A4Studio {
         let mut choice = None;
         crate::ui_theme::dialog_modal(ctx, "crash-recovery").show(ctx,|ui|{
             ui.set_width(440.);crate::ui_theme::dialog_header(ui,"Recover your last work?",false);
-            ui.label(format!("Recovered Auto Save: {label}"));
-            ui.label(format!("{} - {} images. Saved about {} minutes ago.",record.project.artwork_name,record.project.settings.layout.count,age/60));
+            crate::shaped_text::label(ui,&format!("Recovered Auto Save: {label}"),ui.visuals().text_color());
+            crate::shaped_text::label(ui,&format!("{} - {} images. Saved about {} minutes ago.",record.project.artwork_name,record.project.settings.layout.count,age/60),ui.visuals().text_color());
             ui.label("Restore the image, layout and settings from the latest recovery snapshot?");
             if self.autosave.offered.len()>1{ui.small(format!("{} previous sessions found. Restore uses the most recent; Discard removes these previous-session recoveries.",self.autosave.offered.len()));}
             ui.add_space(10.);ui.separator();crate::ui_theme::dialog_actions(ui,|ui|{

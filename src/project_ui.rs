@@ -20,9 +20,11 @@ impl A4Studio {
                     .file_name()
                     .map(|n| n.to_string_lossy())
                     .unwrap_or_default();
+                let label=format!("{}. {}", index + 1, name);
+                let button=crate::shaped_text::button(ui,&label,true,egui::Sense::click());
                 if ui
-                    .button(format!("{}. {}", index + 1, name))
-                    .on_hover_text(path.display().to_string())
+                    .add(button)
+                    .on_hover_ui(|ui|{crate::shaped_text::label(ui,&path.display().to_string(),ui.visuals().text_color());})
                     .clicked()
                 {
                     chosen = Some(path.clone());
@@ -286,7 +288,7 @@ impl A4Studio {
             ui.set_width(340.);
             crate::ui_theme::dialog_header(ui,if self.pending_page.is_some(){"Opening page"}else if job.saving{"Saving project"}else{"Opening project"},false);
             if let Some(page)=self.pending_page {ui.label(format!("Page {} of {}",page+1,self.other_pages.len()+1));}
-            else {ui.add(egui::Label::new(job.path.file_name().unwrap_or_default().to_string_lossy()).truncate());}
+            else {crate::shaped_text::label(ui,&job.path.file_name().unwrap_or_default().to_string_lossy(),ui.visuals().text_color());}
             ui.add_space(10.);let (progress,stage)=job.stage();
             ui.add(crate::ui_theme::progress_bar(progress).animate(false));
             ui.label(stage);

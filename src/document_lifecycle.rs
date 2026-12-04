@@ -125,7 +125,7 @@ impl A4Studio {
                 .and_then(|p| p.file_name())
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "Untitled project".into());
-            ui.add(egui::Label::new(egui::RichText::new(name).weak()).truncate());
+            crate::shaped_text::label(ui,&name,ui.visuals().weak_text_color());
             ui.add_space(10.);
             ui.separator();
             crate::ui_theme::dialog_actions(ui, |ui| {

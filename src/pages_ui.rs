@@ -68,7 +68,8 @@ impl A4Studio {
             ui.horizontal(|ui| {
                 ui.small("Status");
                 ui.separator();
-                ui.label(&self.status);
+                if crate::shaped_text::needs_shaping(&self.status){crate::shaped_text::label(ui,&self.status,ui.visuals().text_color());}
+                else {ui.label(&self.status);}
             });
             ui.add_space(1.);
         });
