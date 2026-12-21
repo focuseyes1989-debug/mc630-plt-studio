@@ -1095,7 +1095,7 @@ impl A4Studio {
                 next.custom = items.into_iter().enumerate().collect();
             }
             next.items()
-                .map_err(|e| format!("Images do not fit this page. {e}"))?;
+                .map_err(|e| format!("Page size unchanged. {e}\nMove or resize the image to fit {} before applying this page size.",self.unit.size(width,height)))?;
         }
         self.back.data.validate([width,height])?;
         next.validate_manual_cut_paths()?;
@@ -2983,10 +2983,12 @@ impl A4Studio {
                 Ok(None)=>{}
             }
         }
-        if !self.show_back && let Some(copy)=crate::studio_clipboard::read() {
-            let result=copy.compose(&self.layout,&self.source,self.edit_inset());
-            self.finish_add_image(result,ctx);
-            return;
+        if !self.show_back {
+            match crate::studio_clipboard::read() {
+                Ok(Some(copy))=>{let result=copy.compose(&self.layout,&self.source,self.edit_inset());self.finish_add_image(result,ctx);return;}
+                Err(error)=>{self.status=format!("Cannot paste images: {error}");return;}
+                Ok(None)=>{}
+            }
         }
         if self.show_back && self.back.paste_copied([self.layout.page_width,self.layout.page_height]) { return; }
         let result = Self::clipboard_image_bytes();
@@ -3750,10 +3752,7 @@ impl A4Studio {
         self.print_panel.poll_job(ctx, &mut self.status);
         if self.show_back {
             if !self.show_print_dialog && self.pending_action.is_none() && !self.show_settings
-                && !ctx.wants_keyboard_input() && ctx.input(|input| input.events.iter().any(|event| {
-                    matches!(event, egui::Event::Key { key: egui::Key::V, pressed: false, modifiers, .. }
-                        if modifiers.ctrl && !modifiers.alt && !modifiers.shift)
-                })) { self.paste_image(ctx); }
+                && !ctx.wants_keyboard_input() && crate::studio_clipboard::paste_shortcut(ctx) { self.paste_image(ctx); }
             if !self.show_print_dialog && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL,egui::Key::S)) { self.save_project(false); }
             if !self.show_print_dialog && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL,egui::Key::O)) { self.import_back_image(); }
             if ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL,egui::Key::P)) { self.print_back=true; self.show_print_dialog=true; }
@@ -3829,13 +3828,7 @@ impl A4Studio {
                     self.copy_selected_images();
                 }
                 // egui-winit consumes Ctrl+V on press for text paste, but forwards release.
-                let paste = ctx.input(|input| {
-                    input.events.iter().any(|event| {
-                        matches!(event, egui::Event::Key {
-                        key: egui::Key::V, pressed: false, modifiers, ..
-                    } if modifiers.ctrl && !modifiers.alt && !modifiers.shift)
-                    })
-                });
+                let paste = crate::studio_clipboard::paste_shortcut(ctx);
                 if paste {
                     self.paste_image(ctx);
                 }

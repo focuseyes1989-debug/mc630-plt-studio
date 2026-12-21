@@ -17,6 +17,7 @@ mod image_import;
 mod palette_state;
 mod photo_size;
 mod studio_clipboard;
+mod clipboard_transfer;
 mod preferences;
 mod project;
 mod project_io;

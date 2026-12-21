@@ -454,6 +454,7 @@ impl BackEditor {
         })();
         match result {
             Ok(()) => {
+                if let Err(error)=crate::studio_clipboard::store_back(&item) {self.message=error;return;}
                 self.copied = Some(item);
                 self.message = "Image copied.".into();
             }
@@ -461,6 +462,11 @@ impl BackEditor {
         }
     }
     pub fn paste_copied(&mut self, page: [f64; 2]) -> bool {
+        match crate::studio_clipboard::read_back() {
+            Ok(Some(item))=>{self.append_copy(item,page);return true;}
+            Err(error)=>{self.message=format!("Cannot paste image: {error}");return true;}
+            Ok(None)=>{}
+        }
         let Some(item) = self.copied.clone() else {
             return false;
         };
