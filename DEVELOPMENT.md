@@ -111,3 +111,12 @@ Adjusting count or spacing for the same unchanged selected set replaces its gene
 Myanmar glyph fallback alone does not provide the OpenType shaping needed for medials, vowel signs and stacked consonants in egui 0.31. Project tabs, recent-file cards/menu/tooltips, project progress/recovery/unsaved labels and document status use Windows DrawTextW complex-script shaping with the installed Myanmar Text font. Windows handles mixed Latin/Myanmar paths, glyph reordering and mark positioning together; the SVG text layout path is retained only for non-Windows builds. UTF-8 strings and file paths remain unchanged.
 
 The shaped output is rasterized at display density with supersampling, tinted to match the UI and held in a bounded 64-entry / four-million-pixel LRU cache. Latin-only controls keep the normal egui renderer. Regression checks cover native raster coverage in mixed paths, literal filename punctuation, DPI scaling and cache reuse/limits. Native output uses a grayscale alpha mask rather than ClearType color fringes; GDI font/DC/bitmap handles are released after rasterization. This path renders display labels; egui text-edit controls retain their existing text editing implementation.
+
+
+### Back artwork transform handles
+
+Back artwork exposes eight rotated resize handles (corners and edge midpoints). Resize cursors follow the image angle. Shift temporarily toggles the width/height ratio lock; Alt resizes about the image center. Ctrl-drag continues to duplicate and move artwork.
+
+Rotated images use image-local property ranges, so an on-page 270-degree image can have a local width greater than page width or a negative local rectangle origin without idle property controls changing its geometry. Canvas resizing clamps continuously at the page boundary while preserving the opposite anchor, rather than rejecting a whole drag delta or shifting the anchor. Drag origins are retained through mouse release so the final pointer position is applied.
+
+Regression coverage includes all eight handles at 0/30/90/270 degrees, fixed anchors, centered proportional scaling, boundary clamping, rotated cursor directions and an egui pointer sequence including the release delta. A separate developer instance was tested with a recovery snapshot of the open user's document: at 270 degrees its width changed from 8.268 in to 8.865 in while height remained 6.836 in. The original running document was left untouched. Full validation: 234 tests passed, 9 ignored diagnostics.

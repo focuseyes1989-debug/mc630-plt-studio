@@ -119,37 +119,109 @@ impl BackImage {
             .fold(f64::NEG_INFINITY, f64::max);
         [left, top, right, bottom]
     }
-    fn resized(&self, corner: usize, delta: [f64; 2], linked: bool) -> Self {
+    // Corners, then top/right/bottom/left midpoints in image-local space.
+    const HANDLES: [[f64; 2]; 8] = [
+        [0., 0.],
+        [1., 0.],
+        [1., 1.],
+        [0., 1.],
+        [0.5, 0.],
+        [1., 0.5],
+        [0.5, 1.],
+        [0., 0.5],
+    ];
+    fn handle_cursor(&self, handle: usize) -> egui::CursorIcon {
+        let uv = Self::HANDLES[handle];
+        let angle = ((uv[1] - 0.5).atan2(uv[0] - 0.5).to_degrees() + self.angle).rem_euclid(180.);
+        match ((angle / 45.).round() as usize) % 4 {
+            0 => egui::CursorIcon::ResizeHorizontal,
+            1 => egui::CursorIcon::ResizeNwSe,
+            2 => egui::CursorIcon::ResizeVertical,
+            _ => egui::CursorIcon::ResizeNeSw,
+        }
+    }
+    #[cfg(test)]
+    fn resized(&self, handle: usize, delta: [f64; 2], linked: bool) -> Self {
+        self.resized_about(handle, delta, linked, false)
+    }
+    fn resized_about(&self, handle: usize, delta: [f64; 2], linked: bool, centered: bool) -> Self {
         let (sin, cos) = self.angle.rem_euclid(360.).to_radians().sin_cos();
         let local = [
             cos * delta[0] + sin * delta[1],
             -sin * delta[0] + cos * delta[1],
         ];
-        let uv = [[0., 0.], [1., 0.], [1., 1.], [0., 1.]][corner];
+        let uv = Self::HANDLES[handle];
         let sign = [uv[0] * 2. - 1., uv[1] * 2. - 1.];
-        let mut size = [
-            (self.rect[2] + sign[0] * local[0]).max(0.1),
-            (self.rect[3] + sign[1] * local[1]).max(0.1),
-        ];
-        if linked {
-            let axis =
-                usize::from((local[1] / self.rect[3]).abs() > (local[0] / self.rect[2]).abs());
-            let factor = (size[axis] / self.rect[axis + 2])
-                .max(0.1 / self.rect[2])
-                .max(0.1 / self.rect[3]);
-            size = [self.rect[2] * factor, self.rect[3] * factor];
+        let mut factor = [1.; 2];
+        for axis in 0..2 {
+            if sign[axis] != 0. {
+                factor[axis] +=
+                    sign[axis] * local[axis] * if centered { 2. } else { 1. } / self.rect[axis + 2];
+            }
         }
-        let opposite = self.point([1. - uv[0], 1. - uv[1]]);
-        let dx = sign[0] * size[0] / 2.;
-        let dy = sign[1] * size[1] / 2.;
+        if linked {
+            let axis = if sign[0] == 0. {
+                1
+            } else if sign[1] == 0. {
+                0
+            } else {
+                usize::from((factor[1] - 1.).abs() > (factor[0] - 1.).abs())
+            };
+            let value = factor[axis].max(0.1 / self.rect[2]).max(0.1 / self.rect[3]);
+            factor = [value; 2];
+        }
+        let size = [
+            (self.rect[2] * factor[0]).max(0.1),
+            (self.rect[3] * factor[1]).max(0.1),
+        ];
+        let anchor_uv = if centered {
+            [0.5, 0.5]
+        } else {
+            [1. - uv[0], 1. - uv[1]]
+        };
+        let anchor = self.point(anchor_uv);
+        let dx = (0.5 - anchor_uv[0]) * size[0];
+        let dy = (0.5 - anchor_uv[1]) * size[1];
         let mut result = self.clone();
         result.rect = [
-            opposite[0] + cos * dx - sin * dy - size[0] / 2.,
-            opposite[1] + sin * dx + cos * dy - size[1] / 2.,
+            anchor[0] + cos * dx - sin * dy - size[0] / 2.,
+            anchor[1] + sin * dx + cos * dy - size[1] / 2.,
             size[0],
             size[1],
         ];
         result
+    }
+    fn inside_page(&self, page: [f64; 2]) -> bool {
+        let [l, t, r, b] = self.bounds();
+        l >= -1e-8 && t >= -1e-8 && r <= page[0] + 1e-8 && b <= page[1] + 1e-8
+    }
+    fn resized_on_page(
+        &self,
+        handle: usize,
+        delta: [f64; 2],
+        linked: bool,
+        centered: bool,
+        page: [f64; 2],
+    ) -> Self {
+        let result = self.resized_about(handle, delta, linked, centered);
+        if result.inside_page(page) || !self.inside_page(page) {
+            return result;
+        }
+        // Clamp continuously at the boundary instead of discarding the entire
+        // pointer delta or moving the fixed opposite anchor after a resize.
+        let (mut low, mut high) = (0., 1.);
+        for _ in 0..36 {
+            let mid = (low + high) / 2.;
+            if self
+                .resized_about(handle, [delta[0] * mid, delta[1] * mid], linked, centered)
+                .inside_page(page)
+            {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        self.resized_about(handle, [delta[0] * low, delta[1] * low], linked, centered)
     }
     fn constrain_position(&mut self, page: [f64; 2]) {
         let [l, t, r, b] = self.bounds();
@@ -352,7 +424,7 @@ pub struct BackEditor {
     pub data: BackDocument,
     selected: Option<usize>,
     textures: Vec<egui::TextureHandle>,
-    drag_start: Option<(BackImage, Option<usize>)>,
+    drag_start: Option<(BackImage, Option<usize>, egui::Pos2)>,
     camera: crate::canvas_camera::CanvasCamera,
     view_zoom: Option<f32>,
     view_pan: egui::Vec2,
@@ -629,6 +701,7 @@ impl BackEditor {
                     if let Some(i) = self.selected.filter(|i| *i < self.data.images.len()) {
                         let item = &mut self.data.images[i];
                         let old = item.rect;
+                        let old_angle=item.angle;
                         egui::Grid::new("back-image-size")
                             .num_columns(2)
                             .show(ui, |ui| {
@@ -638,15 +711,16 @@ impl BackEditor {
                                     ui.label(*label);
                                     ui.add(unit.distance(&mut item.rect[axis]).speed(0.1).range(
                                         if axis < 2 {
-                                            0. ..=page[axis]
+                                            -page[0].hypot(page[1])..=page[0].hypot(page[1])*2.
                                         } else {
-                                            0.1..=page[axis - 2]
+                                            0.1..=page[0].hypot(page[1])
                                         },
                                     ));
                                     ui.end_row();
                                 }
                             });
-                        ui.checkbox(&mut self.keep_ratio, "Link width / height");
+                        ui.checkbox(&mut self.keep_ratio, "Link width / height")
+                            .on_hover_text("Shift toggles ratio lock while resizing; Alt resizes from the center.");
                         if self.keep_ratio && old[2] > 0. && old[3] > 0. {
                             if item.rect[2] != old[2] {
                                 item.rect[3] = item.rect[2] * old[3] / old[2];
@@ -680,7 +754,7 @@ impl BackEditor {
                             ui.checkbox(&mut item.flip_x, "Flip H");
                             ui.checkbox(&mut item.flip_y, "Flip V");
                         });
-                        item.constrain_position(page);
+                        if item.rect != old || item.angle != old_angle {item.constrain_position(page);}
                         if icon_button(ui, Icon::Fit, "Fit image to cut contour") {
                             item.angle = 0.;
                             item.rect = fit;
@@ -869,7 +943,12 @@ impl BackEditor {
                         corners.to_vec(),
                         egui::Stroke::new(1_f32, egui::Color32::BLUE),
                     ));
-                    for (corner, p) in corners.into_iter().enumerate() {
+                    for (corner, uv) in BackImage::HANDLES.into_iter().enumerate() {
+                        let local = item.point(uv);
+                        let p = point([
+                            local[0] + self.data.offset[0],
+                            local[1] + self.data.offset[1],
+                        ]);
                         let handle = egui::Rect::from_center_size(p, egui::vec2(8., 8.));
                         ui.painter().rect_filled(handle, 0., egui::Color32::WHITE);
                         ui.painter().rect_stroke(
@@ -885,7 +964,7 @@ impl BackEditor {
                                     ui.id().with(("back-resize", i, corner)),
                                     egui::Sense::drag(),
                                 )
-                                .on_hover_cursor(egui::CursorIcon::ResizeNwSe);
+                                .on_hover_cursor(item.handle_cursor(corner));
                             if response.drag_started() {
                                 begin = Some((i, Some(corner)));
                             }
@@ -902,7 +981,9 @@ impl BackEditor {
                         self.selected = Some(index);
                     }
                 }
-                self.drag_start = Some((self.data.images[index].clone(), corner));
+                if let Some(origin) = ctx.input(|i| i.pointer.press_origin()) {
+                    self.drag_start = Some((self.data.images[index].clone(), corner, origin));
+                }
             }
             // Ghost contours are editor-only. Print raster contains back artwork alone.
             for path in paths {
@@ -920,25 +1001,26 @@ impl BackEditor {
                     ));
                 }
             }
-            if ctx.input(|i| i.pointer.primary_down()) {
-                if let (Some(i), Some((start, corner))) = (self.selected, self.drag_start.as_ref())
+            if self.drag_start.is_some() {
+                if let (Some(i), Some((start, corner, origin))) =
+                    (self.selected, self.drag_start.as_ref())
                 {
                     if let Some(item) = self.data.images.get_mut(i) {
-                        if let Some(d) = ctx.input(|i| {
-                            i.pointer
-                                .press_origin()
-                                .zip(i.pointer.interact_pos())
-                                .map(|(a, b)| b - a)
-                        }) {
+                        if let Some(d) =
+                            ctx.input(|i| i.pointer.interact_pos().map(|p| p - *origin))
+                        {
                             let mut delta = [f64::from(d.x / scale), f64::from(d.y / scale)];
                             if let Some(corner) = corner {
-                                let resized = start.resized(*corner, delta, self.keep_ratio);
-                                let bounds = resized.bounds();
-                                if bounds[2] - bounds[0] <= page[0]
-                                    && bounds[3] - bounds[1] <= page[1]
-                                {
-                                    item.rect = resized.rect;
-                                }
+                                let modifiers = ctx.input(|i| i.modifiers);
+                                let resized = start.resized_on_page(
+                                    *corner,
+                                    delta,
+                                    self.keep_ratio ^ modifiers.shift,
+                                    modifiers.alt,
+                                    page,
+                                );
+                                item.rect = resized.rect;
+                                ctx.set_cursor_icon(start.handle_cursor(*corner));
                             } else {
                                 let locked_axis = ctx
                                     .input(|i| i.modifiers.shift)
@@ -969,11 +1051,15 @@ impl BackEditor {
                                 item.rect[0] = start.rect[0] + delta[0];
                                 item.rect[1] = start.rect[1] + delta[1];
                             }
-                            item.constrain_position(page);
+                            if corner.is_none() {
+                                item.constrain_position(page);
+                            }
+                            ctx.request_repaint();
                         }
                     }
                 }
-            } else {
+            }
+            if !ctx.input(|i| i.pointer.primary_down()) {
                 self.drag_start = None;
             }
             if !ctx.wants_keyboard_input() {
@@ -1123,6 +1209,144 @@ pub(crate) mod tests {
         image.angle = 0.;
         let resized = image.resized(2, [-5., 0.], true);
         assert_eq!(resized.rect, [30., 40., 15., 7.5]);
+    }
+    #[test]
+    fn edge_resize_tracks_rotated_axes_and_preserves_anchor_or_center() {
+        for angle in [0., 30., 90., 270.] {
+            let mut image = image_item();
+            image.rect = [60., 70., 40., 20.];
+            image.angle = angle;
+            for handle in 0..8 {
+                let uv = BackImage::HANDLES[handle];
+                let anchor = [1. - uv[0], 1. - uv[1]];
+                let resized = image.resized_about(handle, [4., 3.], false, false);
+                for (a, b) in image.point(anchor).into_iter().zip(resized.point(anchor)) {
+                    assert!(
+                        (a - b).abs() < 1e-9,
+                        "angle {angle}, handle {handle}: fixed anchor moved"
+                    );
+                }
+                if uv[0] == 0.5 {
+                    assert_eq!(resized.rect[2], image.rect[2]);
+                }
+                if uv[1] == 0.5 {
+                    assert_eq!(resized.rect[3], image.rect[3]);
+                }
+                let centered = image.resized_about(handle, [4., 3.], true, true);
+                for (a, b) in image
+                    .point([0.5, 0.5])
+                    .into_iter()
+                    .zip(centered.point([0.5, 0.5]))
+                {
+                    assert!((a - b).abs() < 1e-9);
+                }
+                assert!((centered.rect[2] / centered.rect[3] - 2.).abs() < 1e-9);
+            }
+        }
+        let mut image = image_item();
+        image.angle = 270.;
+        assert_eq!(image.handle_cursor(4), egui::CursorIcon::ResizeHorizontal);
+        assert_eq!(image.handle_cursor(5), egui::CursorIcon::ResizeVertical);
+        assert_eq!(image.handle_cursor(0), egui::CursorIcon::ResizeNeSw);
+    }
+    #[test]
+    fn oversized_resize_reaches_page_edge_without_jumping_or_changing_anchor() {
+        let mut image = image_item();
+        image.rect = [30., 40., 120., 80.];
+        image.angle = 270.;
+        let resized = image.resized_on_page(5, [0., -500.], false, false, [210., 297.]);
+        assert!(resized.rect[2] > image.rect[2]);
+        assert!(resized.inside_page([210., 297.]));
+        assert!(resized.bounds()[1].abs() < 1e-7);
+        for (a, b) in image
+            .point([0., 0.5])
+            .into_iter()
+            .zip(resized.point([0., 0.5]))
+        {
+            assert!((a - b).abs() < 1e-8);
+        }
+        let shrunk = resized.resized_on_page(5, [0., 20.], false, false, [210., 297.]);
+        assert!(shrunk.rect[2] < resized.rect[2]);
+    }
+    #[test]
+    fn rotated_editor_keeps_local_size_and_exposes_working_edge_handles() {
+        let ctx = egui::Context::default();
+        let mut editor = BackEditor::default();
+        let mut item = image_item();
+        item.rect = [0., 70., 220., 160.];
+        item.angle = 270.;
+        let initial = item.rect;
+        editor.data.images.push(item);
+        editor.selected = Some(0);
+        editor.keep_ratio = false;
+        let layout = mc630_plt_studio::sheet::Layout::default();
+        let frame = |editor: &mut BackEditor, events: Vec<egui::Event>| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1100., 900.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| editor.ui(ctx, &layout, &[], crate::preferences::Unit::Mm, true, false),
+            )
+        };
+        // Warm up egui interaction rectangles before injecting pointer input.
+        frame(&mut editor, vec![]);
+        let output = frame(&mut editor, vec![]);
+        assert_eq!(
+            editor.data.images[0].rect, initial,
+            "Property fields must not clamp rotated local dimensions on idle frames"
+        );
+        let handles: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Rect(r)
+                    if r.stroke.color == egui::Color32::BLUE
+                        && (r.rect.width() - 8.).abs() < 0.1 =>
+                {
+                    Some(r.rect.center())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(handles.len(), 8);
+        // Image-local right edge is the visible top midpoint after 270° rotation.
+        let start = handles[5];
+        let middle = start + egui::vec2(0., -12.);
+        let end = start + egui::vec2(0., -24.);
+        let pointer = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        frame(&mut editor, vec![egui::Event::PointerMoved(start)]);
+        frame(&mut editor, vec![pointer(start, true)]);
+        let dragging = frame(&mut editor, vec![egui::Event::PointerMoved(middle)]);
+        assert_eq!(
+            dragging.platform_output.cursor_icon,
+            egui::CursorIcon::ResizeVertical
+        );
+        let width = editor.data.images[0].rect[2];
+        frame(
+            &mut editor,
+            vec![egui::Event::PointerMoved(end), pointer(end, false)],
+        );
+        assert!(
+            width > initial[2],
+            "Edge handle must resize rather than move the image"
+        );
+        assert!(
+            editor.data.images[0].rect[2] > width,
+            "Final release delta must be applied"
+        );
+        assert_eq!(editor.data.images[0].rect[3], initial[3]);
+        assert!(editor.data.images[0].inside_page([210., 297.]));
+        assert!(editor.drag_start.is_none());
     }
     #[test]
     fn transform_geometry_and_project_defaults_are_consistent() {
@@ -1326,8 +1550,8 @@ impl BackEditor {
     pub(crate) fn benchmark_camera(&mut self, zoom: f32, pan: [f32; 2]) {
         self.camera = Default::default();
         self.view_zoom = Some(zoom);
-        self.view_pan = egui::vec2(pan[0], pan[1])
-            - self.viewport_size * ((zoom - 1.).max(0.) * 0.5);
+        self.view_pan =
+            egui::vec2(pan[0], pan[1]) - self.viewport_size * ((zoom - 1.).max(0.) * 0.5);
     }
     pub(crate) fn benchmark_point(item: &BackImage, uv: [f64; 2]) -> [f64; 2] {
         item.point(uv)
